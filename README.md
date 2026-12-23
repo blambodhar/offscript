@@ -18,6 +18,12 @@ Add `TWILIO_AUTH_TOKEN` and `PUBLIC_HOST` (your public hostname, without `https:
 
 Point the Twilio number's incoming-call webhook to `https://PUBLIC_HOST/voice` (HTTP POST).
 
+### Host it
+
+`render.yaml` sets up an always-on server on [Render](https://render.com). Create a Blueprint from this
+repository and enter the three secret keys when asked. Then point the Twilio webhook to
+`https://YOUR-SERVICE.onrender.com/voice`. Render supplies the hostname, so `PUBLIC_HOST` isn't needed.
+
 ## How it works
 
     caller <-> Twilio Conversation Relay <-> server.py <-> game.py <-> models.py <-> Claude (or OpenAI)

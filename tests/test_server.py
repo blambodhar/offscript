@@ -80,3 +80,9 @@ def test_silence_gets_a_nudge_then_ends(client, monkeypatch):
         assert ws.receive_json()["token"].strip() == server.NUDGE
         assert "game is over" in turn(ws)[0]["token"]
         assert ws.receive_json() == {"type": "end"}
+
+
+def test_render_hostname_is_used_without_public_host(monkeypatch):
+    monkeypatch.delenv("PUBLIC_HOST", raising=False)
+    monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "offscript.onrender.com")
+    assert server.host() == "offscript.onrender.com"

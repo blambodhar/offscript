@@ -23,7 +23,9 @@ MAX_CALL_SECONDS = 420
 
 
 def host():
-    return os.environ["PUBLIC_HOST"].removeprefix("https://").rstrip("/")
+    # Render sets RENDER_EXTERNAL_HOSTNAME itself; elsewhere, set PUBLIC_HOST.
+    name = os.getenv("PUBLIC_HOST") or os.environ["RENDER_EXTERNAL_HOSTNAME"]
+    return name.removeprefix("https://").rstrip("/")
 
 
 def signed(url, params, signature):
