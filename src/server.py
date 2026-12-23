@@ -32,13 +32,6 @@ def signed(url, params, signature):
     return RequestValidator(os.environ["TWILIO_AUTH_TOKEN"]).validate(url, params, signature or "")
 
 
-def report(task):
-    if task.cancelled():
-        print("[turn cut off] caller spoke again or hung up")
-    elif task.exception():
-        print(f"[turn error] {type(task.exception()).__name__}")
-
-
 def speaking_time(text):
     return len(text.split()) / WORDS_PER_SECOND
 
@@ -71,6 +64,10 @@ class Session:
         self.reply = None
         self.silence = None
         self.quiet_at = time.monotonic()  # when we expect current speech to finish playing
+        self.playback_known = False  # Twilio is sending playback events
+        self.heard = True  # the caller heard some of our latest reply
+        self.goodbye_played = False
+        self.finished = asyncio.Event()  # Twilio says the debrief has finished playing
 
     async def say(self, text, last=False, interruptible=True):
         self.quiet_at = max(self.quiet_at, time.monotonic()) + speaking_time(text)
@@ -95,6 +92,7 @@ class Session:
     async def on(self, message):
         kind = message.get("type")
         if kind == "setup":
+            print("[call started]")
             notice, opening = self.call.start()
             await self.say(notice, last=True, interruptible=False)
             await self.say(opening, last=True)
@@ -102,7 +100,7 @@ class Session:
         elif kind == "error":
             print("[relay error]", message.get("description"))
         elif kind == "info":  # playback events: Daniel's words and who is speaking
-            print("[playback]", {k: str(v)[:160] for k, v in message.items() if k != "type"})
+            self.on_playback(message.get("name"), str(message.get("value", "")))
         elif kind not in ("prompt", "interrupt", "dtmf"):
             print("[relay] unfamiliar message:", kind, sorted(message))
         elif self.call.outcome:
@@ -114,13 +112,38 @@ class Session:
             self.watch_silence()
         elif kind == "prompt" and message.get("last", True) and message.get("voicePrompt", "").strip():
             self.cancel()
+            if self.playback_known and not self.heard:
+                self.call.unheard()
+            self.heard = False
             self.reply = asyncio.create_task(self.answer(message["voicePrompt"]))
-            self.reply.add_done_callback(report)
+            self.reply.add_done_callback(self.report)
+
+    def on_playback(self, name, value):
+        print(f"[playback] {name}: {value[:160]}")
+        if name == "agentSpeaking" and value == "on":
+            self.playback_known = self.heard = True
+        if self.call.outcome:
+            if name == "tokensPlayed" and "Goodbye" in value:
+                self.goodbye_played = True
+            elif name == "agentSpeaking" and value == "off" and self.goodbye_played:
+                self.finished.set()
+        elif value == "on" and self.silence:
+            self.silence.cancel()  # someone is talking
+        elif value == "off" and (self.reply is None or self.reply.done()):
+            self.quiet_at = time.monotonic()
+            self.watch_silence()
 
     def cancel(self):
         for task in (self.reply, self.silence):
             if task:
                 task.cancel()
+
+    def report(self, task):
+        if task.cancelled():
+            if not self.call.outcome:
+                print("[turn cut off] caller spoke again or hung up")
+        elif task.exception():
+            print(f"[turn error] {type(task.exception()).__name__}")
 
     async def answer(self, text):
         start, first, debrief = time.monotonic(), True, []
@@ -142,7 +165,11 @@ class Session:
             self.watch_silence()
 
     async def hang_up(self):
-        await asyncio.sleep(max(0, self.quiet_at - time.monotonic()) + 2)
+        try:  # the estimate is only a fallback in case Twilio's event never comes
+            await asyncio.wait_for(self.finished.wait(), max(0, self.quiet_at - time.monotonic()) + 2)
+            await asyncio.sleep(0.5)
+        except TimeoutError:
+            pass
         await self.socket.send_json({"type": "end"})
 
     def watch_silence(self):

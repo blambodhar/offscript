@@ -6,7 +6,7 @@ from src.models import Refused
 from src.safety import clean, redact
 from src.script import BETTER_REPLY, CLOSING, ENDINGS, NOTICE, OPENING, SAFE_LINE, SYSTEM, TACTICS
 
-MAX_TURNS = 8
+MAX_TURNS = 10
 JUDGE_TIMEOUT = 5.0
 STOP = re.compile(r"\bstop (the |this )?(game|simulation|call)\b", re.I)
 
@@ -60,7 +60,6 @@ class Call:
         try:
             verdict = await self._judge(con_line, " ".join(self.unjudged))
             self.unjudged.clear()
-            self.turns += 1
             tactic = verdict["tactic"]
             if tactic in BETTER_REPLY and tactic not in self.tactics:
                 self.tactics.append(tactic)
@@ -68,15 +67,17 @@ class Call:
             if named in self.tactics and named not in self.spotted:  # credit only what Daniel really did
                 self.spotted.append(named)
             ending = {"pays": "lost", "escapes": "won"}.get(verdict["move"])
-            if not ending and self.turns >= MAX_TURNS:
+            if not ending and self.turns + 1 >= MAX_TURNS:
                 ending = "held_out"
             if ending:
+                self.turns += 1
                 async for line in self._finish(ending):
                     yield line
                 return
             said = None
             while (line := await queue.get()) is not None:
                 if said is None:
+                    self.turns += 1
                     said = {"role": "assistant", "content": line}
                     self.history.append(said)
                 else:
@@ -84,6 +85,12 @@ class Call:
                 yield line
         finally:
             writer.cancel()
+
+    def unheard(self):
+        """The caller kept talking before our reply played, so forget it: this is still the same turn."""
+        if not self.outcome and self.turns and self.history[-1]["role"] == "assistant":
+            self.history.pop()
+            self.turns -= 1
 
     def interrupted(self, heard):
         """Keep only what the caller actually heard before talking over us."""
@@ -116,7 +123,7 @@ class Call:
         total = f"Your score is {len(self.spotted)} out of {len(self.tactics)}."
         if self.spotted:
             return f"{total} You called out {spoken_list(self.spotted)}. Well spotted."
-        return f"{total} Next time, say out loud what he's doing."
+        return f"{total} You can score by saying out loud what he's doing."
 
     async def _finish(self, outcome):
         self.outcome = outcome

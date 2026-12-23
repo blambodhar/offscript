@@ -44,6 +44,7 @@ class Models:
         except (anthropic.APIError, TimeoutError, StopAsyncIteration):
             if not self.openai:
                 raise
+            print("[backup] OpenAI is speaking")
             async for text in self._backup(system, history):
                 yield text
             return
@@ -77,6 +78,7 @@ class Models:
         except (anthropic.APIError, TimeoutError):
             if not self.openai:
                 raise
+            print("[backup] OpenAI is refereeing")
             return await self._backup_judge(line)
 
     async def _claude_judge(self, line):

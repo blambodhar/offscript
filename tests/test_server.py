@@ -86,3 +86,70 @@ def test_render_hostname_is_used_without_public_host(monkeypatch):
     monkeypatch.delenv("PUBLIC_HOST", raising=False)
     monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "offscript.onrender.com")
     assert server.host() == "offscript.onrender.com"
+
+
+class Socket:
+    def __init__(self):
+        self.sent = []
+
+    async def send_json(self, message):
+        self.sent.append(message)
+
+
+def info(name, value):
+    return {"type": "info", "name": name, "value": value}
+
+
+def test_hangs_up_when_twilio_says_goodbye_was_played():
+    async def run():
+        s = server.Session(Socket(), Fake())
+        s.call.outcome = "won"
+        s.quiet_at = server.time.monotonic() + 60
+        task = server.asyncio.create_task(s.hang_up())
+        await s.on(info("agentSpeaking", "off"))  # earlier speech ending must not hang up
+        await server.asyncio.sleep(0.05)
+        assert not s.finished.is_set()
+        await s.on(info("tokensPlayed", " Goodbye."))
+        await s.on(info("agentSpeaking", "off"))
+        await server.asyncio.wait_for(task, 2)
+        assert s.socket.sent == [{"type": "end"}]
+    server.asyncio.run(run())
+
+
+def test_no_nudge_while_the_caller_is_talking(monkeypatch):
+    monkeypatch.setattr(server, "SILENCE_SECONDS", 0.05)
+
+    async def run():
+        s = server.Session(Socket(), Fake())
+        s.watch_silence()
+        await s.on(info("clientSpeaking", "on"))
+        await server.asyncio.sleep(0.15)
+        assert s.socket.sent == []
+        await s.on(info("clientSpeaking", "off"))
+        await server.asyncio.sleep(0.15)
+        assert s.socket.sent[0]["token"].strip() == server.NUDGE
+        s.cancel()
+    server.asyncio.run(run())
+
+
+def test_a_pause_mid_sentence_is_still_one_turn(monkeypatch):
+    async def settle(s):
+        await server.asyncio.gather(s.reply)
+
+    async def run():
+        s = server.Session(Socket(), Fake())
+        await s.on({"type": "setup"})
+        await s.on(info("agentSpeaking", "on"))
+        await s.on(info("agentSpeaking", "off"))
+        await s.on({"type": "prompt", "voicePrompt": "Wait, hold on.", "last": True})
+        await settle(s)
+        await s.on({"type": "prompt", "voicePrompt": "Can I think about it?", "last": True})  # nothing heard yet
+        await settle(s)
+        assert s.call.turns == 1
+        assert [m["role"] for m in s.call.history[-3:]] == ["user", "user", "assistant"]
+        await s.on(info("agentSpeaking", "on"))
+        await s.on({"type": "prompt", "voicePrompt": "Why?", "last": True})
+        await settle(s)
+        assert s.call.turns == 2
+        s.cancel()
+    server.asyncio.run(run())

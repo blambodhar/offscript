@@ -111,7 +111,7 @@ def test_reply_cut_off_before_speaking_leaves_no_blank_line():
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     asyncio.run(run())
-    assert call.turns == 1
+    assert call.turns == 0
     assert all(m["content"] for m in call.history)
 
 
@@ -133,7 +133,7 @@ def test_no_credit_for_a_tactic_daniel_never_used():
 def test_score_counts_spotted_tactics():
     call = Call(None)
     call.tactics = ["authority", "urgency", "secrecy"]
-    assert call._score() == "Your score is 0 out of 3. Next time, say out loud what he's doing."
+    assert call._score() == "Your score is 0 out of 3. You can score by saying out loud what he's doing."
     call.spotted = ["urgency", "secrecy"]
     assert call._score() == "Your score is 2 out of 3. You called out urgency and secrecy. Well spotted."
     assert game.spoken_list(call.tactics) == "borrowed authority, urgency and secrecy"
