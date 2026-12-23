@@ -31,6 +31,12 @@ Then open http://localhost:8001. It shows both sides of the current call, which 
 repository and enter the three secret keys when asked. Then point the Twilio webhook to
 `https://YOUR-SERVICE.onrender.com/voice`. Render supplies the hostname, so `PUBLIC_HOST` isn't needed.
 
+## Record a call
+
+With `tools.live` running, `.venv/bin/python -m tools.record` films the live screen in 1080p and records the call
+from this computer's microphone, so put the phone on speaker nearby. It stops when the call ends and saves an MP4 in
+`recordings/`, which Git ignores. It needs ffmpeg and, once, `.venv/bin/playwright install chromium`.
+
 ## How it works
 
     caller <-> Twilio Conversation Relay <-> server.py <-> game.py <-> models.py <-> Claude (or OpenAI)

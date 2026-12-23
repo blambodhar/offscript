@@ -101,7 +101,7 @@ const on = {
     const row = lastFrom("daniel");
     if (!row || row !== $("talk").lastElementChild) return;
     if (!heard.trim()) return row.remove();
-    row.querySelector("span").textContent = heard.trim();
+    row.querySelector("span").textContent = heard.trim().replace(/([.?!])(?=[A-Z])/g, "$1 ");
     if (!row.querySelector(".cut")) row.append(make("span", "Caller interrupted, so he stopped here", "cut"));
   },
   unheard() { const row = $("talk").lastElementChild; if (row?.classList.contains("daniel")) row.remove(); },
