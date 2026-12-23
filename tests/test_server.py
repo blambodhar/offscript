@@ -1,15 +1,10 @@
-import sys
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from twilio.request_validator import RequestValidator
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).parent))
-import server
-from test_engine import Fake
+from src import server
+from tests.fakes import Fake
 
 
 @pytest.fixture

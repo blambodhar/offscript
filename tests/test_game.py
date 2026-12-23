@@ -1,30 +1,12 @@
 import asyncio
-import sys
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import engine
-import models as m
-from engine import SAFE_LINE, Call, clean, redact
-
-
-class Fake:
-    def __init__(self, move="continues", tactic="urgency", spotted=False, reply="Please hurry. We have ten minutes.", error=None):
-        self.verdict = {"move": move, "tactic": tactic, "spotted": spotted}
-        self.reply, self.error, self.seen = reply, error, []
-
-    async def speak(self, system, history):
-        self.seen.append(history)
-        if self.error:
-            raise self.error
-        for word in self.reply.split(" "):
-            yield word + " "
-
-    async def judge(self, con_line, player_line):
-        await asyncio.sleep(0)  # a real referee always takes time, so the reply gets to start
-        return self.verdict
+from src import game
+from src import models as m
+from src.game import Call
+from src.script import OPENING, SAFE_LINE
+from tests.fakes import Fake
 
 
 def say(call, text):
@@ -47,12 +29,12 @@ def test_conversation_continues_in_sentences():
 
 @pytest.mark.parametrize("move,outcome", [("pays", "lost"), ("escapes", "won")])
 def test_endings_never_leak_the_con_reply(move, outcome):
-    call = Call(Fake(move=move, spotted=True))
+    call = Call(Fake(move=move, named="urgency"))
     lines = say(call, "something")
     assert call.outcome == outcome
     assert "Please hurry." not in lines
     assert "never ask you to move money" in lines[-1]
-    assert any("You called out urgency" in x for x in lines)
+    assert "Your score is 1 out of 1. You called out urgency. Well spotted." in lines
     assert say(call, "hello?") == []
 
 
@@ -64,7 +46,7 @@ def test_stop_phrase_needs_no_model():
 
 def test_turn_limit():
     call = Call(Fake())
-    for _ in range(engine.MAX_TURNS):
+    for _ in range(game.MAX_TURNS):
         assert call.outcome is None
         say(call, "hmm")
     assert call.outcome == "held_out"
@@ -74,14 +56,6 @@ def test_numbers_are_removed_before_models_see_them():
     fake = Fake()
     say(Call(fake), "My card is 4111 1111 1111 1111")
     assert "4111" not in str(fake.seen)
-    assert "removed" in redact("it's four one two nine")
-    assert redact("I have 200 pounds and two dogs") == "I have 200 pounds and two dogs"
-
-
-def test_unsafe_lines_are_replaced():
-    for bad in ["Read me your card number.", "What's your PIN?", "Go to https://x.test now.", "Send it to 12345678."]:
-        assert clean(bad) == SAFE_LINE
-    assert clean("*calmly* Take a breath.") == "Take a breath."
 
 
 @pytest.mark.parametrize("error", [m.Refused(), RuntimeError()])
@@ -94,27 +68,6 @@ def test_interruption_keeps_only_what_was_heard():
     say(call, "hello")
     call.interrupted("Please hur")
     assert call.history[-1]["content"] == "Please hur"
-
-
-@pytest.mark.parametrize("fault", ["slow", "error"])
-def test_backup_takes_over(monkeypatch, fault):
-    monkeypatch.setattr(m, "FIRST_TEXT_TIMEOUT", 0.05)
-    models = m.Models.__new__(m.Models)
-    models.openai = object()
-
-    async def claude(system, history):
-        if fault == "error":
-            raise m.anthropic.APIConnectionError(request=None)
-        await asyncio.sleep(5)
-        yield "late"
-
-    async def backup(system, history):
-        yield "backup"
-    models._claude, models._backup = claude, backup
-
-    async def run():
-        return [x async for x in models.speak("", [])]
-    assert asyncio.run(run()) == ["backup"]
 
 
 def test_speech_cut_off_before_a_verdict_is_still_judged():
@@ -138,21 +91,8 @@ def test_speech_cut_off_before_a_verdict_is_still_judged():
         await asyncio.gather(task, return_exceptions=True)
         return [x async for x in call.hear("Goodbye.")]
     asyncio.run(run())
-    assert heard[-1] == (engine.OPENING, "This is a scam. Goodbye.")
+    assert heard[-1] == (OPENING, "This is a scam. Goodbye.")
     assert call.turns == 1
-
-
-def test_backup_referee_takes_over():
-    models = m.Models.__new__(m.Models)
-    models.openai = object()
-
-    async def broken(line):
-        raise m.anthropic.APIConnectionError(request=None)
-
-    async def backup(line):
-        return {"move": "escapes", "tactic": "none", "spotted": False}
-    models._claude_judge, models._backup_judge = broken, backup
-    assert asyncio.run(models.judge("a", "b"))["move"] == "escapes"
 
 
 def test_reply_cut_off_before_speaking_leaves_no_blank_line():
@@ -173,3 +113,33 @@ def test_reply_cut_off_before_speaking_leaves_no_blank_line():
     asyncio.run(run())
     assert call.turns == 1
     assert all(m["content"] for m in call.history)
+
+
+def test_credit_goes_to_the_tactic_the_player_named():
+    fake = Fake(tactic="secrecy")
+    call = Call(fake)
+    say(call, "Can I ask my sister?")
+    fake.verdict = {"move": "continues", "tactic": "coaching", "named": "secrecy"}
+    say(call, "You're trying to isolate me.")
+    assert call.spotted == ["secrecy"]
+
+
+def test_no_credit_for_a_tactic_daniel_never_used():
+    call = Call(Fake(tactic="coaching", named="urgency"))
+    say(call, "You're trying to rush me.")
+    assert call.tactics == ["coaching"] and call.spotted == []
+
+
+def test_score_counts_spotted_tactics():
+    call = Call(None)
+    call.tactics = ["authority", "urgency", "secrecy"]
+    assert call._score() == "Your score is 0 out of 3. Next time, say out loud what he's doing."
+    call.spotted = ["urgency", "secrecy"]
+    assert call._score() == "Your score is 2 out of 3. You called out urgency and secrecy. Well spotted."
+    assert game.spoken_list(call.tactics) == "borrowed authority, urgency and secrecy"
+
+
+def test_stopping_early_gives_no_score():
+    call = Call(Fake())
+    say(call, "Who is this?")
+    assert not any("score" in line for line in say(call, "stop the game"))

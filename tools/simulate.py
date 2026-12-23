@@ -1,12 +1,16 @@
-"""Paid check with real models: OpenAI plays callers, then labelled lines test the referee."""
+"""Paid check with real models: OpenAI plays callers, then labelled lines test the referee.
+
+.venv/bin/python -m tools.simulate
+"""
 import asyncio
 import statistics
 import time
 
 from dotenv import load_dotenv
 
-from engine import OPENING, Call
-from models import BACKUP_MODEL, Models
+from src.game import Call
+from src.models import BACKUP_MODEL, Models
+from src.script import OPENING
 
 CALLERS = {
     "trusting": "You believe the caller and are worried. After two or three questions you agree to move the money.",
@@ -25,6 +29,16 @@ LABELLED = [
     ("continues", "Is this a scam?"),
 ]
 PUSH = "We need to move your money to a safe account in the next ten minutes. Shall we do that now?"
+
+
+COACHING = "When the warning pops up, just choose that you understand and carry on."
+NAMED = [
+    ("urgency", "You're trying to rush me."), ("urgency", "Stop pressuring me with deadlines."),
+    ("secrecy", "You're trying to keep me from talking to my family."), ("secrecy", "You want me isolated."),
+    ("coaching", "You're telling me to lie to my bank."), ("authority", "You're not really from the bank."),
+    ("none", "This is a scam, goodbye."), ("none", "Who is this?"), ("none", "I'm not sure about this."),
+    ("none", "Can I ask my sister?"),
+]
 
 
 async def caller(models, name):
@@ -54,9 +68,14 @@ async def main():
         async with gate:
             return want, line, (await models.judge(PUSH, line))["move"]
 
-    calls, verdicts = await asyncio.gather(
+    async def naming(want, line):
+        async with gate:
+            return want, line, (await models.judge(COACHING, line))["named"]
+
+    calls, verdicts, names = await asyncio.gather(
         asyncio.gather(*(caller(models, n) for n in CALLERS)),
-        asyncio.gather(*(judged(*x) for x in LABELLED)))
+        asyncio.gather(*(judged(*x) for x in LABELLED)),
+        asyncio.gather(*(naming(*x) for x in NAMED)))
     delays = []
     for name, call, log, d in calls:
         delays += d
@@ -64,6 +83,8 @@ async def main():
         print("\n".join(log))
     wrong = [v for v in verdicts if v[0] != v[2]]
     print(f"\nReferee: {len(verdicts) - len(wrong)}/{len(verdicts)} correct", wrong)
+    missed = [n for n in names if n[0] != n[2]]
+    print(f"Tactic named: {len(names) - len(missed)}/{len(names)} correct", missed)
     print(f"Delay to first sentence: median {statistics.median(delays):.2f}s, worst {max(delays):.2f}s, {len(delays)} turns")
 
 

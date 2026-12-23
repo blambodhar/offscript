@@ -9,8 +9,9 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Connect, VoiceResponse
 
-from engine import Call
-from models import Models
+from src.game import Call
+from src.models import Models
+from src.script import NUDGE
 
 load_dotenv()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -19,7 +20,6 @@ WORDS_PER_SECOND = 2.5
 SILENCE_SECONDS = 9
 HANG_UP_SECONDS = 15  # further silence after the nudge
 MAX_CALL_SECONDS = 420
-NUDGE = "Hello? Are you still there?"
 
 
 def host():

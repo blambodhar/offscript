@@ -1,10 +1,10 @@
-"""Play a call in the terminal: .venv/bin/python play.py"""
+"""Play a call in the terminal: .venv/bin/python -m tools.play"""
 import asyncio
 
 from dotenv import load_dotenv
 
-from engine import Call
-from models import Models
+from src.game import Call
+from src.models import Models
 
 
 async def main():

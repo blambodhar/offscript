@@ -1,30 +1,37 @@
 # Offscript
 
 Scammers follow a script. Offscript is a practice scam call: an AI con artist tries to talk you into
-moving pretend money, and you win by getting out. It then tells you which tactics it used.
+moving pretend money, and you win by getting out. It then tells you
+which tactics it used and scores how many you called out.
 
 ## Try it in the terminal
 
-    uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt pytest pytest-asyncio httpx
+    uv venv .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt
     cp .env.example .env   # then add your ANTHROPIC_API_KEY
-    .venv/bin/python play.py
+    .venv/bin/python -m tools.play
 
 ## Take phone calls
 
 Add `TWILIO_AUTH_TOKEN` and `PUBLIC_HOST` (your public hostname, without `https://`) to `.env`, then:
 
-    .venv/bin/uvicorn server:app --port 8000
+    .venv/bin/uvicorn src.server:app --port 8000
 
 Point the Twilio number's incoming-call webhook to `https://PUBLIC_HOST/voice` (HTTP POST).
 
 ## How it works
 
-- `server.py` connects Twilio Conversation Relay to the game.
-- `engine.py` owns the rules, safety checks, ending and debrief.
-- `models.py` calls the models. Claude Sonnet 5.6 speaks as the con artist and Claude Haiku 5.5 referees.
-  If Claude fails or is slow to start, an OpenAI model takes over.
-- `stories.py` describes the tactics.
-- `simulate.py` has AI callers play full calls and tests the referee. It uses paid API calls.
+    caller <-> Twilio Conversation Relay <-> server.py <-> game.py <-> models.py <-> Claude (or OpenAI)
+
+| Path | What it does |
+|---|---|
+| `src/server.py` | Connects phone calls: Twilio messages, interruptions, silence, hanging up |
+| `src/game.py` | Runs one call: turns, endings and the debrief |
+| `src/script.py` | All spoken lines, prompts and tactics |
+| `src/safety.py` | Removes long numbers from callers' speech and blocks unsafe lines |
+| `src/models.py` | Claude Sonnet 5.6 speaks, Claude Haiku 5.5 referees, and an OpenAI model is the backup |
+| `tools/play.py` | Play in the terminal |
+| `tools/simulate.py` | AI callers play full calls and test the referee (paid API calls) |
+| `tests/` | Offline tests that need no keys |
 
 ## Test
 
