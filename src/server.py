@@ -66,6 +66,7 @@ class Session:
         self.quiet_at = time.monotonic()  # when we expect current speech to finish playing
         self.playback_known = False  # Twilio is sending playback events
         self.heard = True  # the caller heard some of our latest reply
+        self.talking = set()  # who is speaking now, according to Twilio
         self.goodbye_played = False
         self.finished = asyncio.Event()  # Twilio says the debrief has finished playing
 
@@ -120,6 +121,8 @@ class Session:
 
     def on_playback(self, name, value):
         print(f"[playback] {name}: {value[:160]}")
+        if name in ("agentSpeaking", "clientSpeaking"):
+            (self.talking.add if value == "on" else self.talking.discard)(name)
         if name == "agentSpeaking" and value == "on":
             self.playback_known = self.heard = True
         if self.call.outcome:
@@ -127,8 +130,9 @@ class Session:
                 self.goodbye_played = True
             elif name == "agentSpeaking" and value == "off" and self.goodbye_played:
                 self.finished.set()
-        elif value == "on" and self.silence:
-            self.silence.cancel()  # someone is talking
+        elif self.talking:
+            if self.silence:
+                self.silence.cancel()
         elif value == "off" and (self.reply is None or self.reply.done()):
             self.quiet_at = time.monotonic()
             self.watch_silence()

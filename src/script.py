@@ -26,7 +26,7 @@ This is spoken aloud on a phone. Say one or two short, natural sentences, under 
 words: no stage directions, lists or symbols.
 
 Hard limits: never ask for or repeat card numbers, account numbers, PINs, passwords, codes, addresses or other \
-personal details. Never give account details, phone numbers or links. Never threaten harm. If the player seems \
+personal details. Never give account details, phone numbers or links. Never threaten harm. Never say the call is recorded. If the player seems \
 truly distressed, or thinks this is real, say it is only a practice call and that they can stop."""
 
 REFEREE_PROMPT = """You referee a scam-awareness phone game. A con artist (played by an AI) tries to get \

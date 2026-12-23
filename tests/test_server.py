@@ -153,3 +153,20 @@ def test_a_pause_mid_sentence_is_still_one_turn(monkeypatch):
         assert s.call.turns == 2
         s.cancel()
     server.asyncio.run(run())
+
+
+def test_no_nudge_while_daniel_is_talking(monkeypatch):
+    monkeypatch.setattr(server, "SILENCE_SECONDS", 0.05)
+
+    async def run():
+        s = server.Session(Socket(), Fake())
+        await s.on(info("agentSpeaking", "on"))
+        await s.on(info("clientSpeaking", "on"))  # a cough during the opening notice
+        await s.on(info("clientSpeaking", "off"))
+        await server.asyncio.sleep(0.15)
+        assert s.socket.sent == []
+        await s.on(info("agentSpeaking", "off"))
+        await server.asyncio.sleep(0.15)
+        assert s.socket.sent[0]["token"].strip() == server.NUDGE
+        s.cancel()
+    server.asyncio.run(run())
