@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offscript live call</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #14171c; --panel: #1d2128; --line: #323843; --text: #f2efe9; --muted: #a3a9b5;
+    --con: #ffb454; --caller: #7cc7ff; --good: #6fdd9b; --bad: #ff8a7a;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100vh; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+         font: 20px/1.45 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 20px; padding: 20px 36px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 30px; letter-spacing: -0.5px; }
+  #status { color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  #status::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--muted); }
+  #status.daniel::before { background: var(--con); } #status.caller::before { background: var(--caller); }
+  #clock { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 24px; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 430px; }
+  #talk { overflow-y: auto; padding: 28px 36px; display: flex; flex-direction: column; gap: 16px; }
+  .line { max-width: 78%; padding: 13px 19px; border-radius: 16px; background: var(--panel); overflow-wrap: anywhere; }
+  .line b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .line.daniel { align-self: flex-start; border-bottom-left-radius: 4px; } .daniel b { color: var(--con); }
+  .line.caller { align-self: flex-end; border-bottom-right-radius: 4px; background: #1c3042; } .caller b { color: var(--caller); }
+  .line.offscript { align-self: center; max-width: 88%; background: none; border: 1px solid var(--line); font-size: 17px; color: var(--muted); }
+  .cut { display: block; margin-top: 5px; font-size: 15px; color: var(--muted); }
+  aside { border-left: 1px solid var(--line); padding: 28px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  #score { font-size: 68px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #score small { display: block; font-size: 18px; font-weight: 400; color: var(--muted); margin: 8px 0 10px; line-height: 1.4; }
+  #tactics { display: grid; gap: 12px; }
+  .tactic { border: 1px solid var(--line); border-radius: 12px; padding: 13px 17px; color: var(--muted); }
+  .tactic h2 { font-size: 21px; } .tactic p { font-size: 16px; }
+  .used { border-color: var(--con); color: var(--text); } .used h2 { color: var(--con); }
+  .spotted { border-color: var(--good); background: #1b3025; } .spotted h2 { color: var(--good); }
+  #result { margin-top: auto; padding: 15px 18px; border-radius: 12px; font-size: 23px; font-weight: 700; border: 2px solid; }
+  #result.good { color: var(--good); } #result.bad { color: var(--bad); }
+  #delay { color: var(--muted); font-size: 16px; }
+  footer { padding: 11px 36px; border-top: 1px solid var(--line); color: var(--muted); font-size: 16px; }
+  @media (max-width: 900px) { body { height: auto; } main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header><h1>Offscript</h1><div id="status" role="status">Waiting for a call</div><div id="clock">0:00</div></header>
+<main>
+  <section id="talk" aria-label="Conversation"></section>
+  <aside aria-label="Tactics and score">
+    <div id="score"></div>
+    <div id="tactics"></div>
+    <div id="delay"></div>
+    <div id="result" hidden></div>
+  </aside>
+</main>
+<footer>Practice call. Daniel is an AI character and the bank is fictional.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const TACTICS = { authority: "Borrowed authority", urgency: "Urgency", secrecy: "Secrecy", coaching: "Coaching" };
+const NAMES = { daniel: "Daniel, AI con artist", caller: "Caller", offscript: "Offscript" };
+const RESULTS = { won: ["You won", "good"], lost: ["The con worked", "bad"], held_out: ["You held out", "good"], stopped: ["Game stopped", "bad"] };
+let started = 0, timer = 0, over = false;
+
+function make(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;  // never HTML: this is what callers say
+  if (cls) e.className = cls;
+  return e;
+}
+function score(used, spotted) {
+  $("score").replaceChildren(`${spotted.length} / ${used.length}`, make("small", "tactics called out, of those used so far"));
+  $("tactics").replaceChildren(...Object.entries(TACTICS).map(([key, name]) => {
+    const hit = spotted.includes(key), seen = used.includes(key);
+    const card = make("div", "", "tactic" + (hit ? " spotted" : seen ? " used" : ""));
+    card.append(make("h2", name), make("p", hit ? "The caller called it out" : seen ? "Daniel used this" : "Not used yet"));
+    return card;
+  }));
+}
+function status(text, cls = "") { $("status").textContent = text; $("status").className = cls; }
+function lastFrom(who) { return [...$("talk").querySelectorAll("." + who)].at(-1); }
+function tick() {
+  const s = Math.floor((Date.now() - started) / 1000);
+  $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+const on = {
+  start() {
+    $("talk").replaceChildren(); $("result").hidden = true; $("delay").textContent = ""; over = false;
+    score([], []); status("Call connected"); started = Date.now(); clearInterval(timer); timer = setInterval(tick, 500); tick();
+  },
+  line({ who, text, new: fresh }) {
+    const last = $("talk").lastElementChild;
+    if (!fresh && last?.classList.contains(who)) last.querySelector("span").append(" " + text);
+    else {
+      const row = make("div", "", "line " + who);
+      row.append(make("b", NAMES[who]), make("span", text));
+      $("talk").append(row);
+    }
+    $("talk").scrollTop = $("talk").scrollHeight;
+  },
+  cut({ heard }) {
+    const row = lastFrom("daniel");
+    if (!row || row !== $("talk").lastElementChild) return;
+    if (!heard.trim()) return row.remove();
+    row.querySelector("span").textContent = heard.trim();
+    if (!row.querySelector(".cut")) row.append(make("span", "Caller interrupted, so he stopped here", "cut"));
+  },
+  unheard() { const row = $("talk").lastElementChild; if (row?.classList.contains("daniel")) row.remove(); },
+  talking({ who }) {
+    if (who.includes("clientSpeaking")) status("Caller is speaking", "caller");
+    else if (who.includes("agentSpeaking")) status(over ? "Debrief" : "Daniel is speaking", over ? "" : "daniel");
+    else status("Listening");
+  },
+  score({ used, spotted, delay }) { score(used, spotted); $("delay").textContent = `Reply ready in ${delay.toFixed(1)}s`; },
+  ended({ outcome }) { over = true; const [text, cls] = RESULTS[outcome]; $("result").textContent = text; $("result").className = cls; $("result").hidden = false; },
+  closed() { status("Call ended"); clearInterval(timer); },
+};
+score([], []);
+const source = new EventSource("/events");
+source.onopen = () => { $("talk").replaceChildren(); };  // the server replays the current call
+source.onmessage = m => { const e = JSON.parse(m.data); on[e.kind]?.(e); };
+source.onerror = () => status("Reconnecting to the app");
+</script>
+</body>
+</html>

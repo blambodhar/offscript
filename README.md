@@ -18,6 +18,13 @@ Add `TWILIO_AUTH_TOKEN` and `PUBLIC_HOST` (your public hostname, without `https:
 
 Point the Twilio number's incoming-call webhook to `https://PUBLIC_HOST/voice` (HTTP POST).
 
+### Watch a call on screen
+
+    .venv/bin/python -m tools.live --demo   # scripted caller, no phone needed
+    .venv/bin/python -m tools.live          # real calls, instead of the uvicorn command above
+
+Then open http://localhost:8001. It shows both sides of the current call, which stays in memory and is never saved.
+
 ### Host it
 
 `render.yaml` sets up an always-on server on [Render](https://render.com). Create a Blueprint from this
@@ -36,6 +43,7 @@ repository and enter the three secret keys when asked. Then point the Twilio web
 | `src/safety.py` | Removes long numbers from callers' speech and blocks unsafe lines |
 | `src/models.py` | Claude Sonnet 5.6 speaks, Claude Haiku 5.5 referees, and an OpenAI model is the backup |
 | `tools/play.py` | Play in the terminal |
+| `tools/live.py` | Show a call on screen as it happens, on this computer only |
 | `tools/simulate.py` | AI callers play full calls and test the referee (paid API calls) |
 | `tests/` | Offline tests that need no keys |
 

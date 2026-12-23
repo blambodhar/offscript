@@ -11,6 +11,7 @@ from twilio.twiml.voice_response import Connect, VoiceResponse
 
 from src.game import Call
 from src.models import Models
+from src.safety import redact
 from src.script import NUDGE
 
 load_dotenv()
@@ -20,6 +21,9 @@ WORDS_PER_SECOND = 2.5
 SILENCE_SECONDS = 9
 HANG_UP_SECONDS = 15  # further silence after the nudge
 MAX_CALL_SECONDS = 420
+
+
+watchers = []  # tools/live.py adds one to show a call on screen; always empty on the hosted server
 
 
 def host():
@@ -69,9 +73,17 @@ class Session:
         self.talking = set()  # who is speaking now, according to Twilio
         self.goodbye_played = False
         self.finished = asyncio.Event()  # Twilio says the debrief has finished playing
+        self.new_line = True
+
+    def show(self, kind, **data):
+        for watch in watchers:
+            watch({"call": id(self), "kind": kind, **data})
 
     async def say(self, text, last=False, interruptible=True):
         self.quiet_at = max(self.quiet_at, time.monotonic()) + speaking_time(text)
+        if text:
+            self.show("line", who="daniel" if interruptible else "offscript", text=text, new=self.new_line)
+        self.new_line = last
         await self.socket.send_json({"type": "text", "token": text + " " if text else "",
                                      "last": last, "interruptible": interruptible})
 
@@ -86,6 +98,7 @@ class Session:
             pass
         finally:
             print("[closed]")
+            self.show("closed")
             for task in (self.reply, self.silence):
                 if task:
                     task.cancel()
@@ -94,6 +107,7 @@ class Session:
         kind = message.get("type")
         if kind == "setup":
             print("[call started]")
+            self.show("start")
             notice, opening = self.call.start()
             await self.say(notice, last=True, interruptible=False)
             await self.say(opening, last=True)
@@ -110,12 +124,16 @@ class Session:
             self.cancel()
             self.quiet_at = time.monotonic()
             self.call.interrupted(message.get("utteranceUntilInterrupt", ""))
+            self.show("cut", heard=message.get("utteranceUntilInterrupt", ""))
             self.watch_silence()
         elif kind == "prompt" and message.get("last", True) and message.get("voicePrompt", "").strip():
             self.cancel()
             if self.playback_known and not self.heard:
                 self.call.unheard()
+                self.show("unheard")
             self.heard = False
+            self.new_line = True
+            self.show("line", who="caller", text=redact(message["voicePrompt"].strip()), new=True)
             self.reply = asyncio.create_task(self.answer(message["voicePrompt"]))
             self.reply.add_done_callback(self.report)
 
@@ -123,6 +141,7 @@ class Session:
         print(f"[playback] {name}: {value[:160]}")
         if name in ("agentSpeaking", "clientSpeaking"):
             (self.talking.add if value == "on" else self.talking.discard)(name)
+            self.show("talking", who=sorted(self.talking))
         if name == "agentSpeaking" and value == "on":
             self.playback_known = self.heard = True
         if self.call.outcome:
@@ -153,7 +172,9 @@ class Session:
         start, first, debrief = time.monotonic(), True, []
         async for line in self.call.hear(text):
             if first:
-                print(f"[turn {self.call.turns}] first sentence after {time.monotonic() - start:.2f}s")
+                delay = time.monotonic() - start
+                print(f"[turn {self.call.turns}] first sentence after {delay:.2f}s")
+                self.show("score", used=self.call.tactics[:], spotted=self.call.spotted[:], delay=round(delay, 1))
                 first = False
             if self.call.outcome:
                 debrief.append(line)
@@ -163,6 +184,7 @@ class Session:
             # One complete message, sent the same way as the opening notice.
             await self.say(" ".join(debrief), last=True, interruptible=False)
             print(f"[ended] {self.call.outcome} after {self.call.turns} turns")
+            self.show("ended", outcome=self.call.outcome)
             await self.hang_up()
         else:
             await self.say("", last=True)

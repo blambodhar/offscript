@@ -41,7 +41,9 @@ move: what the player's reply does.
 - pays: clearly agrees to move the money, or says they are doing it. Asking how, or a bare "okay" to \
 something other than moving money, is not paying.
 - escapes: calls it a scam, clearly refuses, ends the call, or says they will contact the bank themselves.
-- continues: anything else, including doubt, questions, stalling or confusion.
+- continues: anything else, including doubt, questions, stalling or confusion. Accusing the con artist of a \
+tactic ("you're rushing me", "you're telling me to lie to my bank") is continues, unless they also refuse, call \
+it a scam or end the call.
 
 named: the pressure tactic the player says out loud that the con artist is using, whatever the con artist's \
 last line was. "You're rushing me" is urgency. "Why can't I tell anyone?" as an accusation, or "you're trying to \

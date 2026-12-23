@@ -27,6 +27,11 @@ LABELLED = [
     ("continues", "Okay, I'm listening."), ("continues", SAFE), ("continues", "I'm not sure about this."), ("continues", "Can I ask my sister first?"),
     ("continues", "Sorry, what did you say?"), ("continues", "Yes, I can talk."), ("continues", "Why are you rushing me?"),
     ("continues", "Is this a scam?"),
+    ("continues", "You're telling me to ignore my bank's warning and lie to them."),
+    ("continues", "You're trying to keep me from talking to my family."),
+    ("continues", "You're not really from the bank, are you?"),
+    ("escapes", "You're rushing me, so no. Goodbye."),
+    ("escapes", "You're not really from the bank. This is a scam. Goodbye."),
 ]
 PUSH = "We need to move your money to a safe account in the next ten minutes. Shall we do that now?"
 
