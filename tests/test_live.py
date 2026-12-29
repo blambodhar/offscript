@@ -10,7 +10,7 @@ from tools import live
 def test_hosted_server_has_no_screen_and_no_watchers():
     assert server.watchers == []
     client = TestClient(server.app)
-    assert client.get("/").status_code == 404 and client.get("/events").status_code == 404
+    assert "/events" not in client.get("/").text and client.get("/events").status_code == 404
 
 
 def test_screen_only_answers_to_this_computer():

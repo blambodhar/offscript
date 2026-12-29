@@ -44,6 +44,7 @@ from this computer's microphone, so put the phone on speaker nearby. It stops wh
 | Path | What it does |
 |---|---|
 | `src/server.py` | Connects phone calls: Twilio messages, interruptions, silence, hanging up |
+| `src/home.html` | The public page with the phone number and how to play |
 | `src/game.py` | Runs one call: turns, endings and the debrief |
 | `src/script.py` | All spoken lines, prompts and tactics |
 | `src/safety.py` | Removes long numbers from callers' speech and blocks unsafe lines |

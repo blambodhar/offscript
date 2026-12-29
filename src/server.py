@@ -3,9 +3,11 @@ import asyncio
 import json
 import os
 import time
+from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Connect, VoiceResponse
 
@@ -38,6 +40,11 @@ def signed(url, params, signature):
 
 def speaking_time(text):
     return len(text.split()) / WORDS_PER_SECOND
+
+
+@app.api_route("/", methods=["GET", "HEAD"])
+def home():
+    return FileResponse(Path(__file__).with_name("home.html"))
 
 
 @app.get("/health")

@@ -170,3 +170,10 @@ def test_no_nudge_while_daniel_is_talking(monkeypatch):
         assert s.socket.sent[0]["token"].strip() == server.NUDGE
         s.cancel()
     server.asyncio.run(run())
+
+
+def test_home_page_shows_the_number(client):
+    page = client.get("/")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert 'href="tel:+18585299118"' in page.text and "Daniel is an AI" in page.text
+    assert client.head("/").status_code == 200
